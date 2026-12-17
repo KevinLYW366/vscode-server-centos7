@@ -4,7 +4,7 @@ A specially patched VS Code Server that runs on RHEL/CentOS 7.
 
 ## Quick Start
 
-1. Download a tarball from the [Releases](https://github.com/MikeWang000000/vscode-server-centos7/releases) page to your server.
+1. Download a tarball from the [Releases](https://github.com/KevinLYW366/vscode-server-centos7/releases) page to your server.
 
 2. Execute the following commands on your server:
 
