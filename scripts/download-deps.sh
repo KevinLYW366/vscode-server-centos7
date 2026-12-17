@@ -8,12 +8,43 @@ DEPSDIR=../deps
 source ./deps.sh
 
 download_dep () {
-    local tarname url hashsum
+    local tarname url hashsum base path ordered candidates u last opts
     tarname=$1; url=$2; hashsum=$3
 
+    # A tarball on a GNU mirror is tried on every mirror in turn, the one named
+    # in 'url' first; anything else only has the single URL
+    candidates=$url
+    for base in $gnu_mirrors; do
+        if [[ "$url" == "$base"* ]]; then
+            path=${url#"$base"}
+            ordered=$base
+            for u in $gnu_mirrors; do
+                if [ "$u" != "$base" ]; then
+                    ordered="$ordered $u"
+                fi
+            done
+            candidates=""
+            for u in $ordered; do
+                candidates="$candidates $u$path"
+            done
+        fi
+    done
+
     if [ ! -e "$tarname" ]; then
-        curl -fo "$tarname.downloading" "$url"
-        mv "$tarname.downloading" "$tarname"
+        last=${candidates##* }
+        for u in $candidates; do
+            # only give up on a stalled download while another mirror is left to try
+            opts=""
+            if [ "$u" != "$last" ]; then
+                opts="--speed-limit 1000 --speed-time 60"
+            fi
+            if curl -f --connect-timeout 20 $opts \
+                    -o "$tarname.downloading" "$u" &&
+                    echo "$hashsum *$tarname.downloading" | sha256sum -c; then
+                mv "$tarname.downloading" "$tarname"
+                break
+            fi
+        done
     fi
     echo "$hashsum *$tarname" | sha256sum -c
 }

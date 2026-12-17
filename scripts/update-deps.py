@@ -6,16 +6,69 @@ import re
 import sys
 import urllib.request
 
+# GNU mirrors are tried in turn, the first one is the one that ends up in deps.sh;
+# each one must use the layout <mirror>/<package>/<tarball>
+GNU_MIRRORS = [
+    'https://mirrors.kernel.org/gnu/',
+    'https://mirrors.ustc.edu.cn/gnu/',
+    'https://mirrors.tuna.tsinghua.edu.cn/gnu/',
+]
+# Seconds to wait for a directory listing, or between two chunks of a tarball
+URL_TIMEOUT = 30
+FILE_TIMEOUT = 600
+BAD_MIRRORS = set()
+
 def eprint(msg):
     sys.stderr.write("%s\n" % (msg,))
+
+
+def mirror_of(url):
+    for mirror in GNU_MIRRORS:
+        if url.startswith(mirror):
+            return mirror
+    return None
+
+
+def mirror_urls(url):
+    # The same path on every GNU mirror, the mirror named in 'url' first
+    mirror = mirror_of(url)
+    if mirror is None:
+        return [url]
+    return [url] + [m + url[len(mirror):] for m in GNU_MIRRORS if m != mirror]
+
+
+def fetch(url, read, timeout=URL_TIMEOUT):
+    """Return read(response) for 'url'.
+
+    A GNU URL is retried on the other mirrors if opening or reading it fails.
+    A mirror that failed once is skipped for the rest of the run.
+    """
+    last_err = None
+    for u in mirror_urls(url):
+        if mirror_of(u) in BAD_MIRRORS:
+            continue
+        try:
+            res = urllib.request.urlopen(u, timeout=timeout)
+        except Exception as err:
+            eprint("warning: failed to fetch %s: %s" % (u, err))
+            last_err = err
+        else:
+            try:
+                return read(res)
+            except Exception as err:
+                eprint("warning: failed to fetch %s: %s" % (u, err))
+                last_err = err
+            finally:
+                res.close()
+        if mirror_of(u) is not None:
+            BAD_MIRRORS.add(mirror_of(u))
+    raise last_err if last_err is not None else OSError("No GNU mirror is reachable")
 
 
 def get_all(url, pattern):
     if type(pattern) is str:
         pattern = re.compile(pattern)
-    res = urllib.request.urlopen(url)
-    content = res.read()
-    res.close()
+    content = fetch(url, lambda res: res.read())
     links = re.findall(r'<a href[^>]*>([^<]*)</a>', content.decode())
     matches = []
     for link in links:
@@ -33,19 +86,20 @@ def get_latest(url, pattern):
 
 
 def get_sha256(url):
-    res = urllib.request.urlopen(url)
-    size = int(res.getheader('Content-Length'))
-    sha256 = hashlib.sha256()
-    loaded = 0
-    while True:
-        buff = res.read(65536)
-        if not buff:
-            break
-        sha256.update(buff)
-        loaded += len(buff)
-    if loaded != size:
-        raise RuntimeError("Incomplete file: size %d != %d" % (loaded, size))
-    return sha256.hexdigest()
+    def read(res):
+        size = int(res.getheader('Content-Length'))
+        sha256 = hashlib.sha256()
+        loaded = 0
+        while True:
+            buff = res.read(65536)
+            if not buff:
+                break
+            sha256.update(buff)
+            loaded += len(buff)
+        if loaded != size:
+            raise RuntimeError("Incomplete file: size %d != %d" % (loaded, size))
+        return sha256.hexdigest()
+    return fetch(url, read, FILE_TIMEOUT)
 
 
 def get_latest_vscode(name):
@@ -57,26 +111,26 @@ def get_latest_vscode(name):
 
 
 def get_latest_binutils_tar():
-    url = 'https://mirrors.kernel.org/gnu/binutils/'
+    url = GNU_MIRRORS[0] + 'binutils/'
     ver, tarname = get_latest(url, r'binutils-([0-9]+(:?\.[0-9]+)+).tar.xz')
     return ver, url + tarname
 
 
 def get_latest_gcc_tar():
-    url = 'https://mirrors.kernel.org/gnu/gcc/'
+    url = GNU_MIRRORS[0] + 'gcc/'
     _, versiondir = get_latest(url, r'gcc-([0-9]+(:?\.[0-9]+)+)/')
     ver, tarname = get_latest(url + versiondir, r'gcc-([0-9]+(:?\.[0-9]+)+).tar.xz')
     return ver, url + versiondir + tarname
 
 
 def get_latest_glibc_tar():
-    url = 'https://mirrors.kernel.org/gnu/glibc/'
+    url = GNU_MIRRORS[0] + 'glibc/'
     ver, tarname = get_latest(url, r'glibc-([0-9]+(:?\.[0-9]+)+).tar.xz')
     return ver, url + tarname
 
 
 def get_latest_gmp_tar():
-    url = 'https://mirrors.kernel.org/gnu/gmp/'
+    url = GNU_MIRRORS[0] + 'gmp/'
     ver, tarname = get_latest(url, r'gmp-([0-9]+(:?\.[0-9]+)+).tar.xz')
     return ver, url + tarname
 
@@ -93,13 +147,13 @@ def get_latest_linux_tar():
 
 
 def get_latest_mpc_tar():
-    url = 'https://mirrors.kernel.org/gnu/mpc/'
+    url = GNU_MIRRORS[0] + 'mpc/'
     ver, tarname = get_latest(url, r'mpc-([0-9]+(:?\.[0-9]+)+).tar.gz')
     return ver, url + tarname
 
 
 def get_latest_mpfr_tar():
-    url = 'https://mirrors.kernel.org/gnu/mpfr/'
+    url = GNU_MIRRORS[0] + 'mpfr/'
     ver, tarname = get_latest(url, r'mpfr-([0-9]+(:?\.[0-9]+)+).tar.xz')
     return ver, url + tarname
 
@@ -148,6 +202,10 @@ def update_deps_info():
             v = v.strip()
             verdict[k] = v
         fo.close()
+
+    if verdict.get('gnu_mirrors'):
+        GNU_MIRRORS[:] = verdict['gnu_mirrors'].strip('"').split()
+    latest['gnu_mirrors'] = '"%s"' % ' '.join(GNU_MIRRORS)
 
     eprint('updating binutils...')
     latest['binutils_filename'] = "binutils-src.tar.xz"

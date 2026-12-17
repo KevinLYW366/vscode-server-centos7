@@ -14,6 +14,7 @@ gmp_filename=gmp-src.tar.xz
 gmp_sha256=a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
 gmp_url=https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz
 gmp_version=6.3.0
+gnu_mirrors="https://mirrors.kernel.org/gnu/ https://mirrors.ustc.edu.cn/gnu/ https://mirrors.tuna.tsinghua.edu.cn/gnu/"
 linux_filename=linux-src.tar.xz
 linux_sha256=92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec
 linux_url=https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.8.tar.xz
