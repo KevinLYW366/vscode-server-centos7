@@ -1,4 +1,5 @@
 /.vscode/
+/.zcode/
 /builddir*
 /deps
 /dist
