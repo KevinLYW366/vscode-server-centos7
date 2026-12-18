@@ -17,7 +17,7 @@ jobs:
       auto_release: ${{ steps.auto-merge.outputs.auto_release }}
     steps:
       - name: Check out repository code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Auto-merge
@@ -51,7 +51,7 @@ jobs:
     if: ${{ needs.Auto-Merge.outputs.auto_release }}
     steps:
       - name: Check out repository code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Auto-release
